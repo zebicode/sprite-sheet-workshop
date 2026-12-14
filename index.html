@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Sprite Sheet Workshop · Zebicode</title>
+<style>
+:root {
+  --bg:#16141d; --panel:#201d28; --raised:#292533; --line:#3b3448;
+  --text:#f7f0fc; --muted:#b5aabd; --green:#cbf4b5; --ink:#242d22;
+  --lavender:#d8bafb; --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  font:15px/1.45 system-ui,sans-serif;
+}
+* { box-sizing:border-box }
+body { margin:0; color:var(--text); background:var(--bg); min-height:100vh }
+button,input { font:inherit; color:inherit }
+button { cursor:pointer }
+button:disabled { cursor:wait; opacity:.65 }
+a { color:inherit }
+:focus-visible { outline:2px solid var(--green); outline-offset:4px }
+header { border-bottom:1px solid var(--line) }
+.top,main { max-width:1260px; margin:auto; padding-inline:32px }
+.top { height:68px; display:flex; align-items:center; justify-content:space-between }
+.brand { display:flex; gap:11px; align-items:center; font:700 13px var(--mono); letter-spacing:.13em; text-decoration:none }
+.mark { display:grid; place-items:center; width:31px; height:31px; border:1px solid #79638d; background:#312641; color:var(--lavender); font-size:20px }
+.local { font:12px var(--mono); color:var(--muted) }
+.local::before { content:""; display:inline-block; width:7px; height:7px; margin-right:9px; background:var(--green); border-radius:50% }
+main { padding-top:40px; padding-bottom:42px }
+.intro { display:flex; align-items:end; justify-content:space-between; gap:20px; margin-bottom:27px }
+h1 { margin:0; font-size:clamp(31px,5vw,57px); line-height:1; letter-spacing:-.063em; font-weight:780 }
+.intro p { margin:11px 0 0; color:var(--muted) }
+.button { min-height:40px; border:1px solid #534860; border-radius:5px; background:var(--raised); padding:8px 14px; white-space:nowrap; font-size:13px; font-weight:650 }
+.button:hover { background:#363043 }
+.primary { background:var(--green); border-color:var(--green); color:var(--ink); font-weight:760 }
+.primary:hover { background:#def9ce }
+.workbench { display:grid; grid-template-columns:minmax(0,1fr) 296px; gap:16px; align-items:stretch }
+.panel { border:1px solid var(--line); border-radius:8px; background:var(--panel); overflow:hidden }
+.panel-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:15px 17px; border-bottom:1px solid var(--line); min-height:55px }
+h2 { font-size:14px; margin:0; font-weight:730 }
+.meta { font:11px var(--mono); color:var(--muted); text-align:right }
+.source { display:flex; flex-direction:column }
+.stage { display:grid; flex:1; place-items:center; min-height:302px; padding:22px; background:#191720; position:relative }
+.stage.drag { outline:2px dashed var(--green); outline-offset:-7px }
+.stage.drag::after { position:absolute; content:"Drop image to replace sheet"; color:var(--ink); background:var(--green); padding:9px 13px; border-radius:5px; pointer-events:none }
+.checker { background-color:#2b2634; background-image:conic-gradient(#352f40 25%,transparent 0 50%,#352f40 0 75%,transparent 0); background-size:16px 16px }
+#source-canvas { display:block; max-width:100%; max-height:284px; object-fit:contain; border:1px solid #70617f }
+.source-foot { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:11px 16px; border-top:1px solid var(--line); min-height:60px }
+#file-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.settings { padding:16px; display:grid; gap:14px }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+.field { display:grid; gap:5px; color:var(--muted); font-size:12px }
+input[type=number],input[type=text] { width:100%; min-width:0; padding:7px 9px; border:1px solid #51465e; border-radius:4px; background:#18151f; font:13px var(--mono); color:var(--text); min-height:34px }
+.presets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px }
+.presets button { padding:5px; min-height:30px; font:12px var(--mono) }
+.presets [aria-pressed=true] { border-color:var(--lavender); color:var(--lavender); background:#342846 }
+.toggle { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted) }
+input[type=checkbox] { accent-color:var(--green); margin:0; width:15px; height:15px }
+.export { min-height:43px }
+#status { font-size:12px; color:var(--lavender); margin:0; padding-inline:1px }
+#status:empty { display:none }
+.results { margin-top:16px }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:10px; padding:14px }
+.tile { padding:0; min-width:0; text-align:left; background:#211d2a; border:1px solid #453b50; border-radius:5px; overflow:hidden }
+.tile:hover { border-color:var(--lavender) }
+.thumb { display:grid; place-items:center; height:88px; padding:8px }
+.thumb canvas { display:block; width:100%; height:100%; object-fit:contain }
+.tile-label { display:flex; align-items:center; justify-content:space-between; padding:7px 8px; gap:6px; font:11px var(--mono) }
+.tile-label span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.tile-label span:last-child { color:var(--lavender) }
+@media(max-width:740px) {
+  .top,main { padding-inline:16px }
+  .intro { align-items:start; flex-direction:column }
+  main { padding-top:27px }
+  .workbench { grid-template-columns:1fr }
+  .stage { min-height:200px; padding:12px }
+  #source-canvas { max-height:240px }
+}
+select {color:var(--text); background:var(--raised); border:1px solid #51465e; padding:9px; border-radius:5px; width:100%}
+#manual .presets {margin-bottom:12px}
+#auto-options small,.hint {color:var(--muted); font-size:12px}
+#player {display:flex; align-items:center; gap:18px; padding:14px 18px; border-top:1px solid var(--line); flex-wrap:wrap}
+#player .checker {width:135px; height:108px; display:grid; place-items:center}
+#animation {max-width:125px; max-height:100px; image-rendering:pixelated}
+#player input {width:110px; accent-color:var(--green)}
+#player .field {flex:1}
+#color-options input {width:100%; accent-color:var(--green)}
+.thumb {grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
+.stage {grid-template-columns:minmax(0,1fr)}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <a class="brand" href="https://zebicode.com"><span class="mark" aria-hidden="true">▦</span> ZEBICODE</a>
+    <span class="local">Runs locally</span>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <div><h1>Sprite Sheet Workshop</h1><p>Drop a sheet, separate sprites and export them for your game.</p></div>
+    <button id="sample" class="button" type="button">Load sample</button>
+  </div>
+  <div class="workbench">
+    <section class="panel source" aria-labelledby="source-heading">
+      <div class="panel-heading"><h2 id="source-heading">Source sheet</h2><span id="source-size" class="meta"></span></div>
+      <div id="stage" class="stage">
+        <canvas id="source-canvas" class="checker" aria-label="Sprite sheet with slicing grid"></canvas>
+      </div>
+      <div id="player">
+        <div class="checker"><canvas id="animation" aria-label="Animation preview"></canvas></div>
+        <label class="field">Animation preview <span id="rate">6 fps</span><input type="range" id="fps" min="1" max="24" value="6"></label>
+        <span class="meta" id="frame"></span><button class="button" id="play">Play</button>
+      </div>
+      <div class="source-foot">
+        <span id="file-name" class="meta"></span>
+        <input id="file" type="file" accept="image/png,image/webp,image/jpeg,image/gif,image/bmp,image/avif" hidden>
+        <button id="pick" class="button" type="button">Choose image</button>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="settings-heading">
+      <div class="panel-heading"><h2 id="settings-heading">Slice settings</h2><span id="slice-size" class="meta"></span></div>
+      <div class="settings">
+        <label class="field">Slice method<select id="mode"><option value="auto">Auto · separate objects</option><option value="grid">Grid · rows and columns</option></select></label>
+        <div id="auto-options">
+          <label class="field">Minimum area (pixels)<input id="minimum" type="number" min="1" value="12"></label>
+          <small>Separate shapes are centered on equal canvases. Use Grid for touching or multipart sprites.</small>
+        </div>
+        <label class="toggle"><input id="remove" type="checkbox">Remove a solid background</label>
+        <div id="color-options" hidden>
+          <div class="fields"><label class="field">Key color<input type="color" id="color"></label><label class="field">Tolerance<input type="range" min="0" max="160" value="20" id="tolerance"></label></div>
+          <small class="hint">Removes matching colors everywhere, including inside sprites.</small>
+        </div>
+        <div id="manual" hidden>
+        <div class="presets" aria-label="Grid presets">
+          <button type="button" class="button" data-grid="3,2">3 × 2</button>
+          <button type="button" class="button" data-grid="4,2">4 × 2</button>
+          <button type="button" class="button" data-grid="4,4">4 × 4</button>
+        </div>
+        <div class="fields">
+          <label class="field">Columns<input id="columns" type="number" min="1" max="32" value="3"></label>
+          <label class="field">Rows<input id="rows" type="number" min="1" max="32" value="2"></label>
+          <label class="field">Outer margin<input id="margin" type="number" min="0" max="8192" value="0"></label>
+          <label class="field">Gap between cells<input id="gap" type="number" min="0" max="8192" value="0"></label>
+        </div>
+        </div>
+        <label class="field">Export format<select id="target"><option value="png">PNG sequence</option><option value="unity">Unity · PNG + Editor script</option><option value="godot">Godot 4 · PNG + SpriteFrames</option></select></label>
+        <label class="field">Filename prefix<input id="prefix" type="text" maxlength="64" value="moss" spellcheck="false"></label>
+        <label class="toggle"><input id="grid" type="checkbox" checked> Show slicing grid</label>
+        <button id="export" type="button" class="button primary export">Download ZIP</button>
+        <p id="status" role="status"></p>
+      </div>
+    </section>
+  </div>
+  <section class="panel results" aria-labelledby="results-heading">
+    <div class="panel-heading"><h2 id="results-heading">Sprites</h2><span class="meta" id="count"></span></div>
+    <div id="cards" class="cards"></div>
+  </section>
+</main>
+<script>
+'use strict';
+
+const byId = (id) => document.getElementById(id);
+const preview = byId('source-canvas');
+const cards = byId('cards');
+const numericFields = ['columns', 'rows', 'margin', 'gap'].map(byId);
+let currentSheet = null;
+let currentName = '';
+let currentSlices = [];
+let loadSequence = 0;
+let exporting = false;
+let renderFrame;
+
+const crcTable = Uint32Array.from({length: 256}, (_, index) => {
+  let value = index;
+  for (let bit = 0; bit < 8; bit++) {
+    value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0);
+  }
+  return value >>> 0;
+});
+
+function archiveZip(files) {
+  const encoder = new TextEncoder();
+  const entries = [];
+  const central = [];
+  let offset = 0;
+  let centralSize = 0;
+  for (const {name, bytes} of files) {
+    const filename = encoder.encode(name);
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 0xff];
+    crc = (crc ^ 0xffffffff) >>> 0;
+
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(6, 0x0800, true);
+    local.setUint16(12, 33, true);
+    local.setUint32(14, crc, true);
+    local.setUint32(18, bytes.length, true);
+    local.setUint32(22, bytes.length, true);
+    local.setUint16(26, filename.length, true);
+    entries.push(local.buffer, filename, bytes);
+
+    const directory = new DataView(new ArrayBuffer(46));
+    directory.setUint32(0, 0x02014b50, true);
+    directory.setUint16(4, 20, true);
+    directory.setUint16(6, 20, true);
+    directory.setUint16(8, 0x0800, true);
+    directory.setUint16(14, 33, true);
+    directory.setUint32(16, crc, true);
+    directory.setUint32(20, bytes.length, true);
+    directory.setUint32(24, bytes.length, true);
+    directory.setUint16(28, filename.length, true);
+    directory.setUint32(42, offset, true);
+    central.push(directory.buffer, filename);
+    offset += 30 + filename.length + bytes.length;
+    centralSize += 46 + filename.length;
+  }
+
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, centralSize, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...entries, ...central, end.buffer], {type: 'application/zip'});
+}
+
+function sliceGrid(width, height, columns, rows, margin, gap) {
+  const areaWidth = width - 2 * margin - (columns - 1) * gap;
+  const areaHeight = height - 2 * margin - (rows - 1) * gap;
+  if (areaWidth < columns || areaHeight < rows) return [];
+  const outputWidth = Math.ceil(areaWidth / columns);
+  const outputHeight = Math.ceil(areaHeight / rows);
+  return Array.from({length: columns * rows}, (_, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const left = Math.floor(column * areaWidth / columns);
+    const top = Math.floor(row * areaHeight / rows);
+    return {
+      x: margin + column * gap + left,
+      y: margin + row * gap + top,
+      width: Math.floor((column + 1) * areaWidth / columns) - left,
+      height: Math.floor((row + 1) * areaHeight / rows) - top,
+      outputWidth, outputHeight,
+    };
+  });
+}
+
+function canvasOf(width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+function makeSample() {
+  const sample = canvasOf(288, 192);
+  const ctx = sample.getContext('2d');
+  const shades = ['#b9df9e', '#ead387', '#d8afe7', '#a2d8bd', '#a9c4ed', '#ebabb2'];
+  shades.forEach((color, index) => {
+    const x = index % 3 * 96;
+    const y = Math.floor(index / 3) * 96;
+    function block(ink, left, top, width, height) {
+      ctx.fillStyle = ink;
+      ctx.fillRect(x + left, y + top, width, height);
+    }
+    const shadow = '#252238';
+    block(shadow, 23, 36, 50, 41);
+    block(shadow, 28, 27, 40, 55);
+    block(shadow, 34, 21, 28, 63);
+    block(shadow, 31, 15, 9, 18);
+    block(shadow, 40, 18, 8, 13);
+    block(color, 35, 19, 5, 12);
+    block(color, 28, 40, 40, 32);
+    block(color, 33, 31, 30, 45);
+    block(color, 39, 26, 21, 54);
+    block('#ffffff45', 38, 34, 19, 6);
+    block('#25223836', 33, 67, 30, 8);
+    block(shadow, 36, 50, index === 2 ? 9 : 5, index === 2 ? 3 : 7);
+    block(shadow, 55, 50, index === 2 ? 9 : 5, index === 2 ? 3 : 7);
+    block(shadow, 44, 61, index === 4 ? 8 : 10, index === 4 ? 7 : 3);
+    block('#ec95a1', 31, 59, 5, 3);
+    block('#ec95a1', 61, 59, 5, 3);
+  });
+  return sample;
+}
+
+function prefix() {
+  const clean = byId('prefix').value.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^[-_]+|[-_]+$/g, '');
+  return clean || 'sprite';
+}
+
+function filename(base, index, total) {
+  return base + '-' + String(index + 1).padStart(Math.max(2, String(total).length), '0') + '.png';
+}
+
+function drawSlice(target, sheet, slice, scale = 1) {
+  const ctx = target.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const left = Math.floor((slice.outputWidth - slice.width) / 2);
+  const top = Math.floor((slice.outputHeight - slice.height) / 2);
+  let sourceX = slice.x, sourceY = slice.y;
+  if (slice.labels) {
+    const isolated = canvasOf(slice.width, slice.height);
+    const pixels = sheet.getContext('2d').getImageData(slice.x,slice.y,slice.width,slice.height);
+    for (let y = 0; y < slice.height; y++) {
+      for (let x = 0; x < slice.width; x++) {
+        if (slice.labels[(slice.y+y)*sheet.width+slice.x+x] !== slice.id) {
+          pixels.data[(y*slice.width+x)*4+3] = 0;
+        }
+      }
+    }
+    isolated.getContext('2d').putImageData(pixels,0,0);
+    sheet = isolated;
+    sourceX = sourceY = 0;
+  }
+  ctx.drawImage(sheet, sourceX, sourceY, slice.width, slice.height,
+    left * scale, top * scale, slice.width * scale, slice.height * scale);
+}
+
+function pngBlob(sheet, slice) {
+  const canvas = canvasOf(slice.outputWidth, slice.outputHeight);
+  drawSlice(canvas, sheet, slice);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      canvas.width = 1;
+      canvas.height = 1;
+      if (blob) resolve(blob);
+      else reject(new Error('The browser could not encode the PNG.'));
+    }, 'image/png');
+  });
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+let originalSheet;
+let cachedKey;
+let objects = [];
+let failure = '';
+let timer;
+let playing = false;
+let frameIndex = 0;
+
+function detect(data, width, height, minimum) {
+  const labels = new Int32Array(width * height);
+  const queue = new Int32Array(labels.length);
+  const found = [];
+  let id = 0;
+  for (let start = 0; start < labels.length; start++) {
+    if (labels[start] || !data[start * 4 + 3]) continue;
+    labels[start] = ++id;
+    queue[0] = start;
+    let size = 1;
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let head = 0; head < size; head++) {
+      const point = queue[head];
+      const x = point % width;
+      const y = Math.floor(point / width);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      for (let row = Math.max(0, y-1); row <= Math.min(height-1, y+1); row++) {
+        for (let col = Math.max(0, x-1); col <= Math.min(width-1, x+1); col++) {
+          const next = row * width + col;
+          if (!labels[next] && data[next * 4 + 3]) {
+            labels[next] = id;
+            queue[size++] = next;
+          }
+        }
+      }
+    }
+    if (size < minimum) continue;
+    found.push({x:left, y:top, width:right-left+1, height:bottom-top+1, id, labels});
+    if (found.length > 1024) throw Error('Too many pieces. Increase minimum area or use Grid.');
+  }
+  const ordered = [];
+  while (found.length) {
+    const first = found[0];
+    const row = found.filter(item => item.y < first.y + first.height / 2);
+    found.splice(0, row.length);
+    ordered.push(...row.sort((a,b) => a.x - b.x));
+  }
+  const outputWidth = Math.max(0, ...ordered.map(item => item.width));
+  const outputHeight = Math.max(0, ...ordered.map(item => item.height));
+  if (outputWidth * outputHeight * ordered.length > 64000000) throw Error('Output too large. Increase minimum area or use Grid.');
+  return ordered.map(item => ({...item, outputWidth, outputHeight}));
+}
+
+function prepare() {
+  const auto = byId('mode').value === 'auto';
+  const remove = byId('remove').checked;
+  byId('manual').hidden = auto;
+  byId('auto-options').hidden = !auto;
+  byId('color-options').hidden = !remove;
+  const key = [auto, remove, byId('color').value, byId('tolerance').value, byId('minimum').value].join(',');
+  if (cachedKey === key) return;
+  cachedKey = key;
+  currentSheet = originalSheet;
+  objects = [];
+  failure = '';
+  if (!auto && !remove) return;
+  const {width,height} = originalSheet;
+  try {
+    if (auto && width * height > 16000000) throw Error('Auto detection supports up to 16 MP. Use Grid for larger sheets.');
+    const pixels = originalSheet.getContext('2d').getImageData(0,0,width,height);
+    if (remove) {
+      const color = byId('color').value.slice(1).match(/../g).map(hex => parseInt(hex,16));
+      const limit = Number(byId('tolerance').value);
+      const data = pixels.data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.max(Math.abs(data[i]-color[0]), Math.abs(data[i+1]-color[1]), Math.abs(data[i+2]-color[2])) <= limit) data[i+3] = 0;
+      }
+      currentSheet = canvasOf(width,height);
+      currentSheet.getContext('2d').putImageData(pixels,0,0);
+    }
+    if (auto) {
+      const minimum = byId('minimum').valueAsNumber;
+      if (!Number.isInteger(minimum) || minimum < 1) throw Error('Minimum area must be at least one pixel.');
+      objects = detect(pixels.data,width,height,minimum);
+      if (!objects.length) failure = 'No objects found. Lower the minimum area or adjust the background.';
+    }
+  } catch (error) {
+    failure = error.message;
+  }
+}
+
+function setSource(canvas) {
+  originalSheet = canvas;
+  cachedKey = null;
+  const {width,height} = canvas;
+  const context = canvas.getContext('2d');
+  const border = [];
+  for (const y of [0,height-1]) border.push(context.getImageData(0,y,width,1).data);
+  for (const x of [0,width-1]) border.push(context.getImageData(x,0,1,height).data);
+  const samples = [];
+  let total = 0;
+  for (const line of border) {
+    for (let i = 0; i < line.length; i += 4) {
+      total++;
+      if (line[i+3] > 245) samples.push([line[i],line[i+1],line[i+2]]);
+    }
+  }
+  const color = [0,1,2].map(channel => {
+    const sorted = samples.map(pixel => pixel[channel]).sort((a,b) => a-b);
+    return sorted[Math.floor(sorted.length/2)] ?? 255;
+  });
+  const matches = samples.filter(pixel => pixel.every((value,i) => Math.abs(value-color[i]) <= 22));
+  byId('color').value = '#' + color.map(n => n.toString(16).padStart(2,'0')).join('');
+  byId('remove').checked = matches.length >= total * 0.8 && byId('mode').value === 'auto';
+  byId('tolerance').value = 24;
+  byId('minimum').value = Math.max(12,Math.floor(width*height/50000));
+  frameIndex = 0;
+}
+
+function animate() {
+  clearTimeout(timer);
+  const canvas = byId('animation');
+  canvas.width = 200;
+  canvas.height = 160;
+  byId('play').disabled = currentSlices.length < 2;
+  byId('play').textContent = playing ? 'Pause' : 'Play';
+  byId('frame').textContent = '';
+  if (!currentSlices.length) return;
+  frameIndex %= currentSlices.length;
+  const slice = currentSlices[frameIndex];
+  const scale = Math.min(200 / slice.outputWidth, 160 / slice.outputHeight);
+  canvas.width = Math.max(1, Math.round(slice.outputWidth * scale));
+  canvas.height = Math.max(1, Math.round(slice.outputHeight * scale));
+  drawSlice(canvas,currentSheet,slice,scale);
+  byId('frame').textContent = (frameIndex+1) + ' / ' + currentSlices.length;
+  if (playing && currentSlices.length > 1) {
+    timer = setTimeout(() => {
+      frameIndex++;
+      animate();
+    }, 1000 / Number(byId('fps').value));
+  }
+}
+
+function engineFiles(files, target, fps) {
+  const textFile = (name, content) => ({name, bytes:new TextEncoder().encode(content)});
+  if (target === 'unity') {
+    const importer = `using UnityEditor;
+
+public static class ZebicodeSpriteImport
+{
+    [MenuItem("Assets/Zebicode/Import selected PNGs as sprites")]
+    private static void ImportSprites()
+    {
+        foreach (var asset in Selection.objects)
+        {
+            var path = AssetDatabase.GetAssetPath(asset);
+            if (!path.EndsWith(".png", System.StringComparison.OrdinalIgnoreCase)) continue;
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer == null) continue;
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.alphaIsTransparency = true;
+            importer.mipmapEnabled = false;
+            importer.SaveAndReimport();
+        }
+    }
+}`;
+    return [...files, textFile('Editor/ZebicodeSpriteImport.cs', importer),
+      textFile('README.txt','Extract into Assets. Select the exported PNGs and choose Assets > Zebicode > Import selected PNGs as sprites. Install the Editor script only once.')];
+  }
+  if (target === 'godot') {
+    const refs = files.map((file,i) => '[ext_resource type="Texture2D" path="' + file.name + '" id="' + (i+1) + '"]');
+    const frames = files.map((file,i) => '{"duration": 1.0, "texture": ExtResource("' + (i+1) + '")}');
+    const resource = '[gd_resource type="SpriteFrames" load_steps=' + (files.length+1) + ' format=3]\n\n' +
+      refs.join('\n') + '\n\n[resource]\nanimations = [{"frames": [' + frames.join(', ') +
+      '], "loop": true, "name": &"default", "speed": ' + fps + '.0}]\n';
+    return [...files, textFile('frames.tres',resource),
+      textFile('README.txt','Godot 4: extract all files together into a project folder. Assign frames.tres to the Sprite Frames property of an AnimatedSprite2D.')];
+  }
+  return files;
+}
+
+for (const id of ['mode','remove','color','tolerance','minimum']) {
+  byId(id).addEventListener('change',layout);
+}
+byId('play').onclick = () => {
+  playing = !playing;
+  animate();
+};
+byId('fps').oninput = () => {
+  byId('rate').textContent = byId('fps').value + ' fps';
+  animate();
+};
+
+function layout() {
+  if (!originalSheet) return;
+  prepare();
+  const {width, height} = currentSheet;
+  const [columns, rows, margin, gap] = numericFields.map((field) => field.valueAsNumber);
+  const valid = numericFields.every((field) => field.checkValidity() && Number.isInteger(field.valueAsNumber));
+  const slices = failure ? [] : byId('mode').value === 'auto' ? objects : valid ? sliceGrid(width, height, columns, rows, margin, gap) : [];
+  currentSlices = slices;
+  animate();
+  byId('source-size').textContent = width + ' × ' + height + ' px';
+  byId('file-name').textContent = currentName;
+  byId('slice-size').textContent = slices.length ? slices[0].outputWidth + ' × ' + slices[0].outputHeight + ' px' : '';
+  byId('export').disabled = exporting || !slices.length;
+  if (!exporting) byId('status').textContent = slices.length ? '' : failure || 'Adjust the grid, margin or gap to fit the image.';
+  byId('count').textContent = slices.length > 36 ? 'Showing 36 of ' + slices.length : slices.length + (slices.length === 1 ? ' sprite' : ' sprites');
+  for (const button of document.querySelectorAll('[data-grid]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.grid === columns + ',' + rows));
+  }
+
+  const scale = Math.min(900 / width, 440 / height);
+  preview.width = Math.max(1, Math.round(width * scale));
+  preview.height = Math.max(1, Math.round(height * scale));
+  const ctx = preview.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(currentSheet, 0, 0, preview.width, preview.height);
+  if (byId('grid').checked) {
+    ctx.strokeStyle = '#d8bafb';
+    ctx.setLineDash([4, 3]);
+    for (const slice of slices) {
+      ctx.strokeRect(slice.x * preview.width / width + .5, slice.y * preview.height / height + .5,
+        Math.max(0, slice.width * preview.width / width - 1), Math.max(0, slice.height * preview.height / height - 1));
+    }
+  }
+
+  const base = prefix();
+  const sheet = currentSheet;
+  cards.replaceChildren(...slices.slice(0, 36).map((slice, index) => {
+    const scale = Math.min(1, 208 / slice.outputWidth, 144 / slice.outputHeight);
+    const thumb = canvasOf(Math.max(1, Math.round(slice.outputWidth * scale)), Math.max(1, Math.round(slice.outputHeight * scale)));
+    drawSlice(thumb, sheet, slice, scale);
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'tile';
+    const name = filename(base, index, slices.length);
+    tile.setAttribute('aria-label', 'Download ' + name);
+    const picture = document.createElement('span');
+    picture.className = 'thumb checker';
+    picture.append(thumb);
+    const details = document.createElement('span');
+    details.className = 'tile-label';
+    const label = document.createElement('span');
+    label.textContent = name;
+    const arrow = document.createElement('span');
+    arrow.textContent = '↓';
+    arrow.setAttribute('aria-hidden', 'true');
+    details.append(label, arrow);
+    tile.append(picture, details);
+    tile.addEventListener('click', async () => {
+      try {
+        download(await pngBlob(sheet, slice), name);
+      } catch (error) {
+        byId('status').textContent = error.message;
+      }
+    });
+    return tile;
+  }));
+}
+
+async function loadFile(file) {
+  if (!file) return;
+  const ticket = ++loadSequence;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (ticket !== loadSequence) return;
+    if (image.naturalWidth > 8192 || image.naturalHeight > 8192 || image.naturalWidth * image.naturalHeight > 32_000_000) {
+      throw new Error('Choose an image up to 8,192 px per side and 32 megapixels.');
+    }
+    const canvas = canvasOf(image.naturalWidth, image.naturalHeight);
+    canvas.getContext('2d').drawImage(image, 0, 0);
+    byId('mode').value = 'auto';
+    setSource(canvas);
+    currentName = file.name;
+    byId('prefix').value = file.name.replace(/\.[^.]+$/, '').slice(0, 64);
+    layout();
+  } catch (error) {
+    if (ticket === loadSequence) {
+      byId('status').textContent = error instanceof DOMException ? 'This image could not be opened.' : error.message;
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function sample() {
+  ++loadSequence;
+  byId('mode').value = 'auto';
+  setSource(makeSample());
+  currentName = 'moss-expressions.png · sample';
+  byId('columns').value = 3;
+  byId('rows').value = 2;
+  byId('margin').value = 0;
+  byId('gap').value = 0;
+  byId('prefix').value = 'moss';
+  layout();
+}
+
+for (const field of [...numericFields, byId('prefix'), byId('grid')]) {
+  field.addEventListener('input', () => {
+    cancelAnimationFrame(renderFrame);
+    renderFrame = requestAnimationFrame(layout);
+  });
+}
+for (const preset of document.querySelectorAll('[data-grid]')) {
+  preset.addEventListener('click', () => {
+    [byId('columns').value, byId('rows').value] = preset.dataset.grid.split(',');
+    layout();
+  });
+}
+byId('sample').addEventListener('click', sample);
+byId('pick').addEventListener('click', () => byId('file').click());
+byId('file').addEventListener('change', (event) => {
+  loadFile(event.target.files[0]);
+  event.target.value = '';
+});
+const stage = byId('stage');
+stage.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  stage.classList.add('drag');
+});
+stage.addEventListener('dragleave', () => stage.classList.remove('drag'));
+stage.addEventListener('drop', (event) => {
+  event.preventDefault();
+  stage.classList.remove('drag');
+  loadFile(event.dataTransfer.files[0]);
+});
+byId('export').addEventListener('click', async () => {
+  layout();
+  const slices = currentSlices;
+  if (exporting || !slices.length) return;
+  const sheet = currentSheet;
+  const base = prefix();
+  const status = byId('status');
+  const button = byId('export');
+  const target = byId('target').value;
+  const fps = byId('fps').value;
+  exporting = true;
+  button.disabled = true;
+  button.textContent = 'Preparing ZIP…';
+  try {
+    const files = [];
+    for (const [index, slice] of slices.entries()) {
+      status.textContent = 'Encoding ' + (index + 1) + ' / ' + slices.length;
+      const png = await pngBlob(sheet, slice);
+      files.push({name: filename(base, index, slices.length), bytes: new Uint8Array(await png.arrayBuffer())});
+    }
+    download(archiveZip(engineFiles(files,target,fps)), base + '-' + target + '-sprites.zip');
+    status.textContent = 'ZIP ready · ' + slices.length + ' PNGs.';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    exporting = false;
+    button.disabled = !currentSlices.length;
+    button.textContent = 'Download ZIP';
+  }
+});
+sample();
+</script>
+</body>
+</html>
