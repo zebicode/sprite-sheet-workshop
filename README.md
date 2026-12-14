@@ -1,3 +1,5 @@
+<p align="center"><a href="https://zebicode.github.io/sprite-sheet-workshop/"><strong>▶ Launch Sprite Sheet Workshop</strong></a></p>
+
 <div align="center">
 
 # Sprite Sheet Workshop
