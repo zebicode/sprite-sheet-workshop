@@ -87,6 +87,16 @@ select {color:var(--text); background:var(--raised); border:1px solid #51465e; p
 #color-options input {width:100%; accent-color:var(--green)}
 .thumb {grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
 .stage {grid-template-columns:minmax(0,1fr)}
+ .stage{display:block;overflow:auto;height:clamp(320px,48vh,620px);flex:none;padding:12px}
+#source-canvas{max-width:none;max-height:none;margin:auto;touch-action:none;cursor:crosshair;border:none}
+.source{min-width:0}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:12px 16px;border-top:1px solid var(--line);font-size:12px}
+.toolbar .button{padding:7px 9px;font-size:12px;min-height:30px}
+.toolbar button[aria-pressed=true]{background:var(--green);color:#191720}
+.toolbar input{accent-color:var(--green);vertical-align:middle}
+#zoom{width:100px}
+#player input[type=checkbox]{width:auto}
+#selection{flex-basis:100%;padding-top:5px}
 </style>
 </head>
 <body>
@@ -104,10 +114,16 @@ select {color:var(--text); background:var(--raised); border:1px solid #51465e; p
   <div class="workbench">
     <section class="panel source" aria-labelledby="source-heading">
       <div class="panel-heading"><h2 id="source-heading">Source sheet</h2><span id="source-size" class="meta"></span></div>
-      <div id="stage" class="stage">
+      <div class="toolbar"><button class="button" id="add" aria-pressed="false">+ Draw</button><button class="button" id="merge">Merge</button><button class="button" id="split">Split ↔</button><button class="button" id="delete">Delete</button><button class="button" id="earlier">← Earlier</button><button class="button" id="later">Later →</button><button class="button" id="undo">Undo</button><button class="button" id="redo">Redo</button>
+<label>Zoom <input type="range" id="zoom" min="1" max="5" step=".25" value="1"></label>
+<label><input id="original" type="checkbox"> Original</label>
+<span class="meta" id="selection"></span></div>
+<div id="stage" class="stage">
         <canvas id="source-canvas" class="checker" aria-label="Sprite sheet with slicing grid"></canvas>
       </div>
-      <div id="player">
+      <div class="toolbar"><label>Frame alignment <select id="align"><option value="center">Center</option><option value="bottom">Feet</option></select></label>
+<label><input id="onion" type="checkbox"> Onion skin</label> · Changing detection or grid settings resets edits.</div>
+<div id="player">
         <div class="checker"><canvas id="animation" aria-label="Animation preview"></canvas></div>
         <label class="field">Animation preview <span id="rate">6 fps</span><input type="range" id="fps" min="1" max="24" value="6"></label>
         <span class="meta" id="frame"></span><button class="button" id="play">Play</button>
@@ -123,7 +139,7 @@ select {color:var(--text); background:var(--raised); border:1px solid #51465e; p
       <div class="settings">
         <label class="field">Slice method<select id="mode"><option value="auto">Auto · separate objects</option><option value="grid">Grid · rows and columns</option></select></label>
         <div id="auto-options">
-          <label class="field">Minimum area (pixels)<input id="minimum" type="number" min="1" value="12"></label>
+          <label class="field">Ignore faint pixels (alpha 0–254)<input type="range" id="alpha" min="0" max="254" value="0"></label><label class="field">Minimum area (pixels)<input id="minimum" type="number" min="1" value="12"></label>
           <small>Separate shapes are centered on equal canvases. Use Grid for touching or multipart sprites.</small>
         </div>
         <label class="toggle"><input id="remove" type="checkbox">Remove a solid background</label>
@@ -300,7 +316,7 @@ function drawSlice(target, sheet, slice, scale = 1) {
   const ctx = target.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   const left = Math.floor((slice.outputWidth - slice.width) / 2);
-  const top = Math.floor((slice.outputHeight - slice.height) / 2);
+  const top = slice.align==='bottom' ? slice.outputHeight-slice.height : Math.floor((slice.outputHeight - slice.height) / 2);
   let sourceX = slice.x, sourceY = slice.y;
   if (slice.labels) {
     const isolated = canvasOf(slice.width, slice.height);
@@ -352,13 +368,13 @@ let timer;
 let playing = false;
 let frameIndex = 0;
 
-function detect(data, width, height, minimum) {
+function detect(data, width, height, minimum, alpha=0) {
   const labels = new Int32Array(width * height);
   const queue = new Int32Array(labels.length);
   const found = [];
   let id = 0;
   for (let start = 0; start < labels.length; start++) {
-    if (labels[start] || !data[start * 4 + 3]) continue;
+    if (labels[start] || data[start * 4 + 3]<=alpha) continue;
     labels[start] = ++id;
     queue[0] = start;
     let size = 1;
@@ -374,7 +390,7 @@ function detect(data, width, height, minimum) {
       for (let row = Math.max(0, y-1); row <= Math.min(height-1, y+1); row++) {
         for (let col = Math.max(0, x-1); col <= Math.min(width-1, x+1); col++) {
           const next = row * width + col;
-          if (!labels[next] && data[next * 4 + 3]) {
+          if (!labels[next] && data[next * 4 + 3]>alpha) {
             labels[next] = id;
             queue[size++] = next;
           }
@@ -404,7 +420,7 @@ function prepare() {
   byId('manual').hidden = auto;
   byId('auto-options').hidden = !auto;
   byId('color-options').hidden = !remove;
-  const key = [auto, remove, byId('color').value, byId('tolerance').value, byId('minimum').value].join(',');
+  const key = [auto, remove, byId('alpha').value, byId('color').value, byId('tolerance').value, byId('minimum').value].join(',');
   if (cachedKey === key) return;
   cachedKey = key;
   currentSheet = originalSheet;
@@ -428,7 +444,7 @@ function prepare() {
     if (auto) {
       const minimum = byId('minimum').valueAsNumber;
       if (!Number.isInteger(minimum) || minimum < 1) throw Error('Minimum area must be at least one pixel.');
-      objects = detect(pixels.data,width,height,minimum);
+      objects = detect(pixels.data,width,height,minimum,Number(byId('alpha').value)||0);
       if (!objects.length) failure = 'No objects found. Lower the minimum area or adjust the background.';
     }
   } catch (error) {
@@ -437,6 +453,9 @@ function prepare() {
 }
 
 function setSource(canvas) {
+  resetEdits();
+  zoom=1;
+  byId('zoom').value=1;
   originalSheet = canvas;
   cachedKey = null;
   const {width,height} = canvas;
@@ -478,6 +497,12 @@ function animate() {
   const scale = Math.min(200 / slice.outputWidth, 160 / slice.outputHeight);
   canvas.width = Math.max(1, Math.round(slice.outputWidth * scale));
   canvas.height = Math.max(1, Math.round(slice.outputHeight * scale));
+  if (byId('onion').checked && currentSlices.length>1) {
+    const ctx=canvas.getContext('2d');
+    ctx.globalAlpha=.25;
+    drawSlice(canvas,currentSheet,currentSlices[(frameIndex+currentSlices.length-1)%currentSlices.length],scale);
+    ctx.globalAlpha=1;
+  }
   drawSlice(canvas,currentSheet,slice,scale);
   byId('frame').textContent = (frameIndex+1) + ' / ' + currentSlices.length;
   if (playing && currentSlices.length > 1) {
@@ -527,7 +552,7 @@ public static class ZebicodeSpriteImport
   return files;
 }
 
-for (const id of ['mode','remove','color','tolerance','minimum']) {
+for (const id of ['mode','remove','color','tolerance','minimum','alpha']) {
   byId(id).addEventListener('change',layout);
 }
 byId('play').onclick = () => {
@@ -539,13 +564,188 @@ byId('fps').oninput = () => {
   animate();
 };
 
+let edits = null;
+let selected = [];
+let past = [], future = [];
+let drag = null;
+let zoom = 1;
+let editKey = '';
+function resetEdits() {
+  edits = null;
+  selected = [];
+  byId('add').setAttribute('aria-pressed','false');
+  past = [];
+  future = [];
+  drag = null;
+}
+function commitBoxes(boxes, selection) {
+  if (boxes.length > 1024 || Math.max(0,...boxes.map(b=>b.width)) * Math.max(0,...boxes.map(b=>b.height)) * boxes.length > 64000000) {
+    byId('status').textContent = 'Edit exceeds the output limit. Reduce the frame size.';
+    return;
+  }
+  past.push({edits,selected});
+  if (past.length > 50) past.shift();
+  future = [];
+  edits = boxes;
+  selected = selection;
+  frameIndex = selected[0] ?? 0;
+  layout();
+}
+function historyStep(from,to) {
+  if (!from.length) return;
+  to.push({edits,selected});
+  ({edits,selected} = from.pop());
+  layout();
+}
+byId('undo').onclick = () => historyStep(past,future);
+byId('redo').onclick = () => historyStep(future,past);
+function union(boxes) {
+  const x = Math.min(...boxes.map(b=>b.x));
+  const y = Math.min(...boxes.map(b=>b.y));
+  return {x,y,width:Math.max(...boxes.map(b=>b.x+b.width))-x,
+    height:Math.max(...boxes.map(b=>b.y+b.height))-y};
+}
+function replaceSelected(parts) {
+  const index = Math.min(...selected);
+  const boxes = currentSlices.filter((_,i)=>!selected.includes(i));
+  boxes.splice(index,0,...parts);
+  commitBoxes(boxes,parts.map((_,i)=>index+i));
+}
+byId('delete').onclick = () => replaceSelected([]);
+byId('merge').onclick = () => replaceSelected([union(selected.map(i=>currentSlices[i]))]);
+byId('split').onclick = () => {
+  const {x,y,width,height} = currentSlices[selected[0]];
+  const half = Math.floor(width/2);
+  replaceSelected([{x,y,width:half,height},{x:x+half,y,width:width-half,height}]);
+};
+function reorder(from,to) {
+  const boxes = currentSlices.slice();
+  boxes.splice(to,0,boxes.splice(from,1)[0]);
+  commitBoxes(boxes,[to]);
+}
+byId('earlier').onclick = () => reorder(selected[0],selected[0]-1);
+byId('later').onclick = () => reorder(selected[0],selected[0]+1);
+byId('align').onchange = layout;
+byId('onion').onchange = animate;
+byId('add').onclick = () => {
+  const button = byId('add');
+  button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed') !== 'true'));
+};
+function point(event) {
+  const rect = preview.getBoundingClientRect();
+  const x = (event.clientX-rect.left)*currentSheet.width/rect.width;
+  const y = (event.clientY-rect.top)*currentSheet.height/rect.height;
+  return {x:Math.max(0,Math.min(currentSheet.width,Math.round(x))),
+    y:Math.max(0,Math.min(currentSheet.height,Math.round(y)))};
+}
+function paint() {
+  if (!currentSheet) return;
+  const {width,height} = currentSheet;
+  const area = byId('stage');
+  const scale = Math.min((area.clientWidth-28)/width,(area.clientHeight-28)/height)*zoom;
+  preview.width = Math.max(1,Math.min(4096,Math.round(width*scale)));
+  preview.height = Math.max(1,Math.min(4096,Math.round(height*scale)));
+  const ctx = preview.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(byId('original').checked ? originalSheet : currentSheet,0,0,preview.width,preview.height);
+  const sx = preview.width/width, sy = preview.height/height;
+  function outline(box,active) {
+    ctx.strokeStyle = active ? '#cdff94' : '#ddc0ff';
+    ctx.setLineDash(active ? [] : [5,3]);
+    ctx.lineWidth = active ? 2 : 1;
+    ctx.strokeRect(box.x*sx,box.y*sy,box.width*sx,box.height*sy);
+    if (active) {
+      ctx.fillStyle = '#cdff94';
+      ctx.fillRect((box.x+box.width)*sx-5,(box.y+box.height)*sy-5,10,10);
+    }
+  }
+  currentSlices.forEach((box,i)=>{
+    if (selected.includes(i) || byId('grid').checked) outline(box,selected.includes(i));
+  });
+  if (drag?.box) outline(drag.box,true);
+}
+function controls() {
+  const single = selected.length===1;
+  byId('undo').disabled = !past.length;
+  byId('redo').disabled = !future.length;
+  byId('merge').disabled = selected.length<2;
+  byId('delete').disabled = !selected.length;
+  byId('split').disabled = !single || currentSlices[selected[0]].width<2;
+  byId('earlier').disabled = !single || !selected[0];
+  byId('later').disabled = !single || selected[0]>=currentSlices.length-1;
+  byId('selection').textContent = selected.length ? 'Selected · '+selected.map(i=>i+1).join(', ') : 'Select a box · Shift-click to group · Drag the corner to resize';
+  paint();
+}
+preview.onpointerdown = event => {
+  if (event.button!==0 || (failure && !failure.startsWith('No objects'))) return;
+  const start = point(event);
+  const active = currentSlices[selected[0]];
+  const add = byId('add').getAttribute('aria-pressed')==='true';
+  const resize = !add && selected.length===1 && active &&
+    Math.abs(start.x-active.x-active.width)*preview.width/currentSheet.width<9 &&
+    Math.abs(start.y-active.y-active.height)*preview.height/currentSheet.height<9;
+  const index = resize ? selected[0] : currentSlices.findIndex(b=>start.x>=b.x && start.x<b.x+b.width && start.y>=b.y && start.y<b.y+b.height);
+  if (!add && event.shiftKey && index>=0) {
+    selected = selected.includes(index) ? selected.filter(i=>i!==index) : [...selected,index];
+    controls();
+    return;
+  }
+  selected = add || index<0 ? [] : [index];
+  drag = {start,resize,index:selected[0],source:currentSlices[selected[0]]};
+  preview.setPointerCapture(event.pointerId);
+  if (selected.length) {
+    playing = false;
+    frameIndex = index;
+    animate();
+  }
+  controls();
+};
+preview.onpointermove = event => {
+  if (!drag) return;
+  const {start,source,resize} = drag;
+  const {x,y} = point(event);
+  if (!source || resize) {
+    const anchor = source || start;
+    drag.box = {x:Math.min(x,anchor.x),y:Math.min(y,anchor.y),width:Math.abs(x-anchor.x),height:Math.abs(y-anchor.y)};
+  } else {
+    const {width,height} = source;
+    drag.box = {width,height,x:Math.max(0,Math.min(currentSheet.width-width,source.x+x-start.x)),
+      y:Math.max(0,Math.min(currentSheet.height-height,source.y+y-start.y))};
+  }
+  paint();
+};
+preview.onpointercancel = () => { drag=null; paint(); };
+preview.onpointerup = () => {
+  if (!drag) return;
+  const {box,index} = drag;
+  drag = null;
+  byId('add').setAttribute('aria-pressed','false');
+  if (!box?.width || !box.height) return paint();
+  const boxes = currentSlices.slice();
+  const position = index ?? boxes.length;
+  boxes[position] = box;
+  commitBoxes(boxes,[position]);
+};
+byId('zoom').oninput = event => {
+  zoom = Number(event.target.value);
+  paint();
+};
+byId('original').onchange = paint;
+window.addEventListener('resize',paint);
+
 function layout() {
   if (!originalSheet) return;
   prepare();
   const {width, height} = currentSheet;
   const [columns, rows, margin, gap] = numericFields.map((field) => field.valueAsNumber);
   const valid = numericFields.every((field) => field.checkValidity() && Number.isInteger(field.valueAsNumber));
-  const slices = failure ? [] : byId('mode').value === 'auto' ? objects : valid ? sliceGrid(width, height, columns, rows, margin, gap) : [];
+  const baseSlices = failure ? [] : byId('mode').value === 'auto' ? objects : valid ? sliceGrid(width, height, columns, rows, margin, gap) : [];
+  const key=[cachedKey,columns,rows,margin,gap].join(':');
+  if (editKey!==key) {resetEdits(); editKey=key;}
+  const raw=edits ?? baseSlices;
+  const outputWidth=Math.max(0,...raw.map(s=>s.width));
+  const outputHeight=Math.max(0,...raw.map(s=>s.height));
+  const slices=raw.map(s=>({...s,outputWidth,outputHeight,align:byId('align').value}));
   currentSlices = slices;
   animate();
   byId('source-size').textContent = width + ' × ' + height + ' px';
@@ -558,21 +758,7 @@ function layout() {
     button.setAttribute('aria-pressed', String(button.dataset.grid === columns + ',' + rows));
   }
 
-  const scale = Math.min(900 / width, 440 / height);
-  preview.width = Math.max(1, Math.round(width * scale));
-  preview.height = Math.max(1, Math.round(height * scale));
-  const ctx = preview.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(currentSheet, 0, 0, preview.width, preview.height);
-  if (byId('grid').checked) {
-    ctx.strokeStyle = '#d8bafb';
-    ctx.setLineDash([4, 3]);
-    for (const slice of slices) {
-      ctx.strokeRect(slice.x * preview.width / width + .5, slice.y * preview.height / height + .5,
-        Math.max(0, slice.width * preview.width / width - 1), Math.max(0, slice.height * preview.height / height - 1));
-    }
-  }
-
+  controls();
   const base = prefix();
   const sheet = currentSheet;
   cards.replaceChildren(...slices.slice(0, 36).map((slice, index) => {
